@@ -11,7 +11,7 @@
   <Project>https://github.com/deltrivx/AltServer</Project>
   <Overview>AltServer 一体容器：AltServer-Linux + netmuxd + Anisette 代理 + Anisette v3 + Avahi(mDNS)。用于 iOS 无线侧载与自签续期（SideStore / AltStore）。
 
-不使用 USB 直通、不需要特权模式：netmuxd 以 TCP(27015) 提供 usbmux 通道，AltServer 经容器内 Anisette 代理(127.0.0.1:6970) 获取 AOSKit 数据。
+不使用 USB 直通、不需要特权模式：netmuxd 负责无线设备发现，但其 TCP 帧是小端序，与 iOS 侧标准 usbmux 客户端（大端序）不兼容；容器内 usbmux-edge 代理在 27015 做端序自适应转换，因此任何端序的客户端都能直连，无需回环 VPN。，AltServer 经容器内 Anisette 代理(127.0.0.1:6970) 获取 AOSKit 数据。
 
 Anisette 代理内置 13 个公共上游候选，后台按探测间隔检查延迟与成功率择优，失败自动切换，全部不可用时回落容器内置实例；也可手动指定或锁定：alt-anisette use &lt;名称|auto&gt;。
 
@@ -44,6 +44,11 @@ netmuxd 以 TCP 提供 usbmux，iOS 端 SideStore 直接填 &lt;本机局域网I
   <Config Name="日志目录" Target="/app/log" Default="/mnt/user/appdata/altserver/log" Mode="rw" Description="各服务运行日志（altserver / anisette / anisette-proxy / netmuxd / avahi / dbus）" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/altserver/log</Config>
   <Config Name="配对记录目录" Target="/var/lib/lockdown" Default="/mnt/user/appdata/altserver/lockdown" Mode="rw" Description="lockdownd 配对记录（&lt;UDID&gt;.plist）。服务器端安装/续期（路径 B）必须在此放入设备的 pairing record，否则无法与设备建立无线 lockdown 连接；SideStore 设备端自签（路径 A）不依赖它。挂载后重启不丢配对" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/appdata/altserver/lockdown</Config>
   <Config Name="时区" Target="TZ" Default="Asia/Shanghai" Mode="" Description="容器时区，影响日志时间戳与 X-Apple-I-Client-Time" Type="Variable" Display="always" Required="false" Mask="false">Asia/Shanghai</Config>
+  <Config Name="usbmux 地址(容器内)" Target="USBMUXD_SOCKET_ADDRESS" Default="127.0.0.1:27015" Mode="" Description="AltServer 使用的 usbmux 端点。27015 是端序自适应代理，netmuxd 自身在 127.0.0.1:27016；除非排障，不要修改" Type="Variable" Display="advanced" Required="false" Mask="false">127.0.0.1:27015</Config>
+  <Config Name="自定义 Anisette 上游" Target="ANISETTE_SERVERS" Default="" Mode="" Description="逗号分隔，格式 名称=URL 或直接 URL。例：家宽Mac=http://192.168.1.20:6969,备用=https://ani.example.com 。留空则使用内置实测可用清单" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="仅使用自定义上游" Target="ANISETTE_SERVERS_ONLY" Default="false" Mode="" Description="true 时忽略内置公共清单，只用「自定义 Anisette 上游」里填写的地址（内置 local 实例仍作为兜底保留）" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="上游选择模式" Target="ANISETTE_MODE" Default="auto" Mode="" Description="auto=自动探测择优并故障切换；manual=锁定到「手动指定上游」。仅首次启动写盘，之后以 alt-anisette use 的结果为准" Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+  <Config Name="手动指定上游" Target="ANISETTE_SELECT" Default="" Mode="" Description="ANISETTE_MODE=manual 时生效，填候选名称（如 sidestore-new）或完整 URL" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Anisette 地址" Target="ALTSERVER_ANISETTE_SERVER" Default="http://127.0.0.1:6970" Mode="" Description="AltServer 使用的 Anisette 端点。默认指向容器内代理，请勿改成上游地址——上游切换由代理负责" Type="Variable" Display="always" Required="true" Mask="false">http://127.0.0.1:6970</Config>
   <Config Name="探测间隔（秒）" Target="ANISETTE_PROBE_INTERVAL" Default="120" Mode="" Description="Anisette 代理后台健康探测周期，最小 30" Type="Variable" Display="advanced" Required="false" Mask="false">120</Config>
   <Config Name="优先使用内置实例" Target="ANISETTE_PREFER_LOCAL" Default="false" Mode="" Description="true 时优先使用容器内置 Anisette v3（127.0.0.1:6969），仅在内置实例抽风时才走公共上游；false 时优先公共上游、内置实例兜底" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>

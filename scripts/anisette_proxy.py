@@ -42,7 +42,37 @@ DOWN_COOLDOWN = int(os.environ.get("ANISETTE_DOWN_COOLDOWN", "180"))     # down 
 PREFER_LOCAL = os.environ.get("ANISETTE_PREFER_LOCAL", "false").lower() in ("1", "true", "yes")
 FWD_TIMEOUT = int(os.environ.get("ANISETTE_FWD_TIMEOUT", "40"))
 
+# 用户在模板里自定义候选（不改文件即可增删）：
+#   ANISETTE_SERVERS="家宽Mac=http://192.168.1.20:6969,备用=https://ani.example.com"
+#   ANISETTE_SERVERS_ONLY=true  则完全替换内置清单（内置 local 实例始终保留可用）
 UA = "akd/1.0 CFNetwork/808.1.4"
+
+def _parse_servers_env():
+    raw = os.environ.get("ANISETTE_SERVERS", "").strip()
+    if not raw:
+        return []
+    out = []
+    for i, item in enumerate(raw.split(",")):
+        item = item.strip()
+        if not item:
+            continue
+        if "=" in item:
+            name, url = item.split("=", 1)
+        else:
+            name, url = "custom%d" % (i + 1), item
+        name, url = name.strip(), url.strip().rstrip("/")
+        if not url.startswith("http"):
+            log("忽略非法候选 %r（需以 http/https 开头）" % item)
+            continue
+        out.append({"name": name, "url": url, "priority": 200 + i,
+                    "note": "来自 ANISETTE_SERVERS 环境变量"})
+    return out
+
+# 启动时初始选择：ANISETTE_MODE=auto|manual，ANISETTE_SELECT=<名称或URL>
+ENV_SERVERS = _parse_servers_env()
+SERVERS_ONLY = os.environ.get("ANISETTE_SERVERS_ONLY", "false").lower() in ("1", "true", "yes")
+ENV_MODE = os.environ.get("ANISETTE_MODE", "").strip().lower()
+ENV_SELECT = os.environ.get("ANISETTE_SELECT", "").strip()
 LOCAL_ENTRY = {"name": "local", "url": "http://127.0.0.1:6969", "priority": 80,
                "enabled": True, "note": "容器内置 anisette-v3 实例"}
 
@@ -94,9 +124,10 @@ def log(msg):
 def ensure_conf():
     os.makedirs(CONF_DIR, exist_ok=True)
     if not os.path.exists(SERVERS_FILE):
+        base = [] if SERVERS_ONLY else list(DEFAULT_SERVERS)
         cfg = {"auto_select": True, "prefer_local": PREFER_LOCAL,
                "probe_interval": PROBE_INTERVAL,
-               "servers": DEFAULT_SERVERS + [LOCAL_ENTRY]}
+               "servers": base + ENV_SERVERS + [LOCAL_ENTRY]}
         with open(SERVERS_FILE, "w") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
         log("生成默认候选清单 -> %s (%d 个)" % (SERVERS_FILE, len(cfg["servers"])))
@@ -109,6 +140,17 @@ def load_conf():
     cfg.setdefault("servers", [])
     cfg.setdefault("auto_select", True)
     cfg.setdefault("prefer_local", PREFER_LOCAL)
+    # env 提供的候选以 env 为准（同名覆盖，URL 变化则替换）
+    if ENV_SERVERS:
+        if SERVERS_ONLY:
+            cfg["servers"] = [x for x in cfg["servers"] if x["name"] == "local"]
+        for e in ENV_SERVERS:
+            for i, cur in enumerate(cfg["servers"]):
+                if cur["name"] == e["name"]:
+                    cfg["servers"][i] = dict(e)
+                    break
+            else:
+                cfg["servers"].append(dict(e))
     # 内置实例始终存在（enabled 可关）
     if not any(s["name"] == "local" for s in cfg["servers"]):
         cfg["servers"].append(dict(LOCAL_ENTRY))
@@ -509,8 +551,32 @@ def scheduler():
             time.sleep(30)
 
 
+def init_selection_from_env():
+    """首次启动按 ANISETTE_MODE / ANISETTE_SELECT 落盘初始选择；已存在选择则不覆盖。"""
+    if os.path.exists(SELECT_FILE):
+        return
+    mode = ENV_MODE if ENV_MODE in ("auto", "manual") else "auto"
+    target = ""
+    if mode == "manual" and ENV_SELECT:
+        cfg = load_conf()
+        hit = None
+        for srv in cfg.get("servers", []):
+            if srv["name"] == ENV_SELECT or srv["url"].rstrip("/") == ENV_SELECT.rstrip("/"):
+                hit = srv
+                break
+        if hit:
+            target = hit["name"]
+            log("初始手动上游 = %s (%s)" % (hit["name"], hit["url"]))
+        else:
+            mode = "auto"
+            log("ANISETTE_SELECT=%r 未在候选清单中命中，回退 auto" % ENV_SELECT)
+    save_select({"mode": mode, "target": target})
+    log("初始化选择模式 = %s" % mode)
+
+
 def main():
     ensure_conf()
+    init_selection_from_env()
     REG.refresh_servers()
     log("启动探测中（%d 个候选）…" % len(REG.servers))
 

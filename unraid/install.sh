@@ -13,6 +13,10 @@ ICON_DIR="/mnt/user/icons"
 TPL_DIR="/boot/config/plugins/dockerMan/templates-user"
 TPL_NAME="my-AltServer.xml"
 AVAHI_MODE="${1:-auto}"
+ANISETTE_MODE="${ANISETTE_MODE:-auto}"
+ANISETTE_SELECT="${ANISETTE_SELECT:-}"
+ANISETTE_SERVERS="${ANISETTE_SERVERS:-}"
+ANISETTE_SERVERS_ONLY="${ANISETTE_SERVERS_ONLY:-false}"
 REFRESH_ENABLED="${REFRESH_ENABLED:-false}"
 APPLE_ID="${APPLE_ID:-}"
 APPLE_ID_PASSWORD="${APPLE_ID_PASSWORD:-}"
@@ -66,6 +70,7 @@ docker run -d \
     --label net.unraid.docker.icon=/mnt/user/icons/AltServer.png \
     --label net.unraid.docker.shell=/bin/bash \
     --label net.unraid.docker.webui= \
+    --label net.unraid.docker.version="${IMAGE##*:}" \
     --log-driver=json-file \
     --log-opt max-size=20m \
     --log-opt max-file=3 \
@@ -73,6 +78,10 @@ docker run -d \
     -e ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6970 \
     -e USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015 \
     -e ANISETTE_PROBE_INTERVAL=120 \
+    -e ANISETTE_SERVERS="${ANISETTE_SERVERS}" \
+    -e ANISETTE_SERVERS_ONLY="${ANISETTE_SERVERS_ONLY}" \
+    -e ANISETTE_MODE="${ANISETTE_MODE}" \
+    -e ANISETTE_SELECT="${ANISETTE_SELECT}" \
     -e ANISETTE_PREFER_LOCAL=false \
     -e AVAHI_MODE="${AVAHI_MODE}" \
     -e AVAHI_HOST_NAME=altserver \
@@ -95,4 +104,6 @@ echo "     异常排查：docker exec -it ${CONTAINER} alt-anisette log 50"
 echo "     续期（单次）：docker exec -it ${CONTAINER} alt-refresh"
 echo "     续期（自动）：REFRESH_ENABLED=true bash install.sh 并在 ${APPDIR}/data/refresh.json 配置目标"
 echo
+echo "     自定义上游：ANISETTE_SERVERS='名称=URL,...' ANISETTE_SERVERS_ONLY=true bash install.sh"
+echo "     指定上游：  ANISETTE_MODE=manual ANISETTE_SELECT=sidestore-new bash install.sh"
 echo "     iOS 端 SideStore 连接地址：<本机局域网IP>:27015（无需回环 VPN）"
