@@ -9,6 +9,7 @@ AltServer-Linux 本身是触发式 CLI（装一次就退出），不能当守护
 """
 import ctypes
 import os
+import socket
 import sys
 import time
 
@@ -33,7 +34,7 @@ def main():
         ret = dll.DNSServiceRegister(
             ctypes.byref(sd_ref), 0, 0,
             None, regtype, None, None,
-            ctypes.c_uint16(PORT),
+            ctypes.c_uint16(socket.htons(PORT)),  # Bonjour 要求网络字节序，否则 27015 会被读成 34665
             ctypes.c_uint16(len(TXT)), TXT,
             None, None,
         )

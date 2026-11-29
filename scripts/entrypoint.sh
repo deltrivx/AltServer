@@ -7,7 +7,7 @@ LOG_DIR="${ALTSERVER_LOG_DIR:-/app/log}"
 PROXY_PORT="${ANISETTE_PROXY_PORT:-6970}"
 AVAHI_HOST="${AVAHI_HOST_NAME:-altserver}"
 
-mkdir -p "$DATA_DIR" "$IPA_DIR" "$LOG_DIR" "$DATA_DIR/anisette" \
+mkdir -p "$DATA_DIR" "$IPA_DIR" "$LOG_DIR" "$DATA_DIR/anisette" "$DATA_DIR/netmuxd" \
          /var/run/dbus /var/run/avahi-daemon /opt/anisette-v3/provisioning
 
 # 清理上次异常退出残留的 pid
