@@ -487,9 +487,12 @@ public class ProvisioningSession {
 </dict>
 </plist>"(Base64.encode(cpim.clientProvisioningIntermediateMetadata))).responseBody.data!string();
 
-        logger.errorF!"[dbg] startProvisioningPlist: %s"(startProvisioningPlist);
-        logger.errorF!"[dbg] cpim.len=%d provPath=%s"(cpim.clientProvisioningIntermediateMetadata.length, adi.provisioningPath);
-        logger.errorF!"[dbg] finishProvisioningPlist: %s"(endProvisioningPlist);
+        {
+            import std.stdio : stderr;
+            stderr.writeln("[dbg] start: ", startProvisioningPlist);
+            stderr.writeln("[dbg] cpim.len=", cpim.clientProvisioningIntermediateMetadata.length, " path=", adi.provisioningPath);
+            stderr.writeln("[dbg] finish: ", endProvisioningPlist);
+        }
 
         scope ulong routingInformation;
         scope ubyte[] persistentTokenMetadata;
