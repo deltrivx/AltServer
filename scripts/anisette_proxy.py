@@ -188,6 +188,15 @@ def probe_one(entry):
             return h
         h["ok"] = True
         h["mdm"] = j.get("X-Apple-I-MD-M", "")[:16]
+    except urllib.error.HTTPError as e:
+        h["latency"] = round(time.time() - t0, 2)
+        if entry.get("name") == "local" and e.code >= 500:
+            h["err"] = "HTTP %d（内置实例被 Apple 以 -29003 拒绝，属预期，仅兜底）" % e.code
+        else:
+            h["err"] = "HTTP %d" % e.code
+    except urllib.error.URLError as e:
+        h["latency"] = round(time.time() - t0, 2)
+        h["err"] = "连接失败: %s" % str(e.reason)[:100]
     except Exception as e:
         h["err"] = "%s: %s" % (type(e).__name__, str(e)[:120])
         h["latency"] = round(time.time() - t0, 2)
