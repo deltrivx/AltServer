@@ -128,14 +128,18 @@ echo "=============================================="
 # ---------------------------------------------------------------- 自动续期循环
 # REFRESH_ENABLED=true 且存在 $DATA_DIR/refresh.json 时，后台按 interval_hours 轮询续期。
 # 续期 = 用同一 Apple ID 重新签名安装同一 ipa，把 7 天有效期续满。
+export REFRESH_AUTOSTART=false
 if [ "${REFRESH_ENABLED:-false}" = "true" ]; then
     if [ -f "$DATA_DIR/refresh.json" ]; then
-        nohup "$(dirname "$0")/alt-refresh" --loop >>"$LOG_DIR/refresh.log" 2>&1 &
-        echo "[entrypoint] 自动续期已启动（$DATA_DIR/refresh.json）"
+        export REFRESH_AUTOSTART=true
+        echo "[entrypoint] 自动续期交给 supervisord 托管（$DATA_DIR/refresh.json）"
     else
         echo "[entrypoint] REFRESH_ENABLED=true 但缺少 $DATA_DIR/refresh.json，未启动续期"
     fi
 fi
+
+# 缺省值（用户未在模板中设置时）
+export RUST_LOG="${RUST_LOG:-info}"
 
 if [ "$1" = "supervisord" ]; then
     exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
