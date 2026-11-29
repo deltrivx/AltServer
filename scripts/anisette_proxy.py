@@ -167,7 +167,8 @@ REG = Registry()
 
 
 # ---------------------------------------------------------------- 探测
-def probe_one(entry):
+def probe_one(entry, _retry=0):
+    """探测单个上游。内置实例(local)启动较慢，连接被拒时短重试，避免启动期误判。"""
     url = entry["url"].rstrip("/") + "/"
     t0 = time.time()
     h = {"ok": False, "latency": None, "err": "", "mdm": ""}
@@ -195,6 +196,11 @@ def probe_one(entry):
         else:
             h["err"] = "HTTP %d" % e.code
     except urllib.error.URLError as e:
+        refused = isinstance(getattr(e, "reason", None), ConnectionRefusedError) or \
+                  "Connection refused" in str(getattr(e, "reason", ""))
+        if entry.get("name") == "local" and refused and _retry < 3:
+            time.sleep(3)
+            return probe_one(entry, _retry + 1)
         h["latency"] = round(time.time() - t0, 2)
         h["err"] = "连接失败: %s" % str(e.reason)[:100]
     except Exception as e:
