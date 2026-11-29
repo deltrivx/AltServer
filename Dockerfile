@@ -60,7 +60,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libz-dev \
         libssl-dev \
         libplist-dev \
-        libplist-2.0-4 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
