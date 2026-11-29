@@ -3,14 +3,30 @@ services:
     image: ghcr.io/deltrivx/altserver:latest
     container_name: AltServer
     restart: unless-stopped
+    hostname: altserver
     # mDNS 设备发现与无线侧载需要与 iOS 设备处于同一二层网络
     network_mode: host
     # 不使用 USB 直通，因此不需要 privileged，也不需要映射 /dev/bus/usb
     privileged: false
+    # Unraid 容器管理标识：避免被识别为“第三方部署”，可在 Docker 页正常编辑/更新
+    labels:
+      net.unraid.docker.managed: dockerman
+      net.unraid.docker.icon: /mnt/user/icons/AltServer.png
+      net.unraid.docker.shell: ""
+      net.unraid.docker.webui: ""
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     environment:
       - TZ=Asia/Shanghai
-      - ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6969
+      # 指向容器内 Anisette 代理（自动探测/故障转移），不要填上游地址
+      - ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6970
       - USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015
+      - ANISETTE_PROBE_INTERVAL=120
+      - ANISETTE_PREFER_LOCAL=false
+      - AVAHI_HOST_NAME=altserver
       - RUST_LOG=info
     volumes:
       - ./ipa:/app/ipa

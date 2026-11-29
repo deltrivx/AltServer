@@ -3,3 +3,7 @@ data/
 log/
 *.log
 .DS_Store
+
+# 构建期临时产物
+scripts/__pycache__/
+provision-src-git-backup-*/

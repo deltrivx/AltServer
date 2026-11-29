@@ -9,16 +9,30 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/deltrivx/AltServer/issues</Support>
   <Project>https://github.com/deltrivx/AltServer</Project>
-  <Overview>AltServer 一体容器：AltServer-Linux + netmuxd + Anisette v3 + Avahi(mDNS)。用于 iOS 设备无线侧载 / 自签续签（AltStore、SideStore）。不使用 USB 直通、不需要特权模式：netmuxd 以 TCP(27015) 提供 usbmux 通道，AltServer 通过本机 Anisette v3(127.0.0.1:6969) 获取 AOSKit 数据，Avahi 负责 mDNS 设备发现。使用 host 网络以保证 mDNS 与设备直连。IPA 放入 ipa 目录后执行 alt-install 安装。</Overview>
+  <Overview>AltServer 一体容器：AltServer-Linux + netmuxd + Anisette 代理 + Anisette v3 + Avahi(mDNS)。用于 iOS 无线侧载与自签续期（SideStore / AltStore）。&#13;&#10;&#13;&#10;不使用 USB 直通、不需要特权模式：netmuxd 以 TCP(27015) 提供 usbmux 通道，AltServer 经容器内 Anisette 代理(127.0.0.1:6970) 获取 AOSKit 数据。&#13;&#10;&#13;&#10;Anisette 代理内置 13 个公共上游候选，后台按探测间隔检查延迟与成功率择优，失败自动切换，全部不可用时回落容器内置实例；也可手动指定或锁定：alt-anisette use &lt;名称|auto&gt;。&#13;&#10;&#13;&#10;【续期如何实现】&#13;&#10;A. SideStore（推荐）：iOS 端 SideStore 自行完成签名，本容器只提供 usbmux 通道与 anisette，不需要服务器端定时任务。&#13;&#10;B. 服务器端定时：把 ipa 放 /app/ipa，按示例写 /app/data/refresh.json，设 REFRESH_ENABLED=true，容器按 interval_hours 用同一 Apple ID 重新签名安装，把 7 天有效期续满。&#13;&#10;注意：AltServer-Linux 上游尚未实现 AltServer 桌面版的 Wi-Fi Refresh 服务，因此 iOS 端 AltStore 的「自动后台刷新」无法由本容器提供，需采用 A 或 B。&#13;&#10;&#13;&#10;【局域网可用】&#13;&#10;netmuxd 以 TCP 提供 usbmux，iOS 端 SideStore 直接填 &lt;本机局域网IP&gt;:27015 即可走普通 WiFi，不需要 LocalDevVPN / StosVPN 回环隧道（回环隧道只用于设备脱离电脑单独自签的场景）。若设备搜不到本机，请确认同网段、27015 未被防火墙拦截；必要时把 mDNS 模式改为 host-dbus。&#13;&#10;&#13;&#10;状态：docker exec -it AltServer alt-anisette&#13;&#10;切换：docker exec -it AltServer alt-anisette use &lt;名称|auto&gt;&#13;&#10;安装：docker exec -it AltServer alt-install app.ipa &lt;AppleID&gt; &lt;密码&gt; [UDID]&#13;&#10;续期：docker exec -it AltServer alt-refresh&#13;&#10;设备：docker exec -it AltServer alt-devices</Overview>
   <Category>Tools: Utilities</Category>
   <WebUI/>
-  <Icon>/mnt/user/icons/AltServer.png</Icon>
-  <ExtraParams>--restart=always</ExtraParams>
+  <TemplateURL>https://raw.githubusercontent.com/deltrivx/AltServer/main/unraid/my-AltServer.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/deltrivx/AltServer/main/unraid/icon.png</Icon>
+  <ExtraParams>--restart=always --hostname=altserver --log-opt max-size=20m --log-opt max-file=3 --label net.unraid.docker.managed=dockerman --label net.unraid.docker.icon=/mnt/user/icons/AltServer.png</ExtraParams>
   <PostArgs/>
-  <Config Name="IPA 目录" Target="/app/ipa" Default="/mnt/user/appdata/altserver/ipa" Mode="rw" Description="待安装的 .ipa 文件目录" Type="Path">/mnt/user/appdata/altserver/ipa</Config>
-  <Config Name="数据目录" Target="/app/data" Default="/mnt/user/appdata/altserver/data" Mode="rw" Description="配对记录、Anisette 数据等持久化目录" Type="Path">/mnt/user/appdata/altserver/data</Config>
-  <Config Name="日志目录" Target="/app/log" Default="/mnt/user/appdata/altserver/log" Mode="rw" Description="各服务运行日志（altserver/anisette/netmuxd/avahi）" Type="Path">/mnt/user/appdata/altserver/log</Config>
-  <Config Name="时区" Target="TZ" Default="Asia/Shanghai" Mode="" Description="容器时区" Type="Variable">Asia/Shanghai</Config>
-  <Config Name="Anisette 地址" Target="ALTSERVER_ANISETTE_SERVER" Default="http://127.0.0.1:6969" Mode="" Description="Anisette v3 服务地址，默认使用容器内置实例" Type="Variable">http://127.0.0.1:6969</Config>
-  <Config Name="netmuxd 日志级别" Target="RUST_LOG" Default="info" Mode="" Description="netmuxd 日志级别（error/warn/info/debug/trace）" Type="Variable">info</Config>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="IPA 目录" Target="/app/ipa" Default="/mnt/user/appdata/altserver/ipa" Mode="rw" Description="待安装的 .ipa 文件目录（挂载后把 ipa 放进去，再用 alt-install 安装）" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/altserver/ipa</Config>
+  <Config Name="数据目录" Target="/app/data" Default="/mnt/user/appdata/altserver/data" Mode="rw" Description="配对记录、Anisette 代理候选清单与运行状态等持久化目录" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/altserver/data</Config>
+  <Config Name="日志目录" Target="/app/log" Default="/mnt/user/appdata/altserver/log" Mode="rw" Description="各服务运行日志（altserver / anisette / anisette-proxy / netmuxd / avahi / dbus）" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/altserver/log</Config>
+  <Config Name="配对记录目录" Target="/var/lib/lockdown" Default="/mnt/user/appdata/altserver/lockdown" Mode="rw" Description="lockdownd 配对记录（&lt;UDID&gt;.plist）。服务器端安装/续期（路径 B）必须在此放入设备的 pairing record，否则无法与设备建立无线 lockdown 连接；SideStore 设备端自签（路径 A）不依赖它。挂载后重启不丢配对" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/appdata/altserver/lockdown</Config>
+  <Config Name="时区" Target="TZ" Default="Asia/Shanghai" Mode="" Description="容器时区，影响日志时间戳与 X-Apple-I-Client-Time" Type="Variable" Display="always" Required="false" Mask="false">Asia/Shanghai</Config>
+  <Config Name="Anisette 地址" Target="ALTSERVER_ANISETTE_SERVER" Default="http://127.0.0.1:6970" Mode="" Description="AltServer 使用的 Anisette 端点。默认指向容器内代理，请勿改成上游地址——上游切换由代理负责" Type="Variable" Display="always" Required="true" Mask="false">http://127.0.0.1:6970</Config>
+  <Config Name="探测间隔（秒）" Target="ANISETTE_PROBE_INTERVAL" Default="120" Mode="" Description="Anisette 代理后台健康探测周期，最小 30" Type="Variable" Display="advanced" Required="false" Mask="false">120</Config>
+  <Config Name="优先使用内置实例" Target="ANISETTE_PREFER_LOCAL" Default="false" Mode="" Description="true 时优先使用容器内置 Anisette v3（127.0.0.1:6969），仅在内置实例抽风时才走公共上游；false 时优先公共上游、内置实例兜底" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="mDNS 模式" Target="AVAHI_MODE" Default="dedicated" Mode="" Description="dedicated=容器内自跑 dbus+avahi（默认，独立隔离）；host-dbus=复用宿主机 avahi，需额外挂载 /var/run/dbus/system_bus_socket。若 WiFi 下 iOS 设备搜不到本机，改用 host-dbus" Type="Variable" Display="advanced" Required="false" Mask="false">dedicated</Config>
+  <Config Name="mDNS 主机名" Target="AVAHI_HOST_NAME" Default="altserver" Mode="" Description="容器内 Avahi 广播的主机名。局域网内已有同名主机时改这里，避免与 Unraid 宿主 avahi 的 Tower.local 冲突" Type="Variable" Display="advanced" Required="false" Mask="false">altserver</Config>
+  <Config Name="netmuxd 日志级别" Target="RUST_LOG" Default="info" Mode="" Description="netmuxd 日志级别：error / warn / info / debug / trace" Type="Variable" Display="advanced" Required="false" Mask="false">info</Config>
+  <Config Name="Apple ID" Target="APPLE_ID" Default="" Mode="" Description="续期用的 Apple ID（仅服务器端定时续期需要）。建议使用 App 专用密码" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Apple ID 密码" Target="APPLE_ID_PASSWORD" Default="" Mode="" Description="续期用的密码，建议填 App 专用密码而非主密码。会以环境变量形式存在于容器，docker inspect 可见" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="自动续期" Target="REFRESH_ENABLED" Default="false" Mode="" Description="true 且 /app/data/refresh.json 存在时，容器后台按 interval_hours 周期重新签名安装，实现 7 天有效期自动续满" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
 </Container>

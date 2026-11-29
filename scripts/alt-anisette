@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""alt-anisette —— anisette-proxy 管理 CLI
+
+用法:
+  alt-anisette                 等同 status
+  alt-anisette status          当前上游 + 全部候选健康度
+  alt-anisette list            简洁候选列表
+  alt-anisette use <name|url>  手动指定上游（锁定）
+  alt-anisette use auto        交回自动选择
+  alt-anisette test            立即全量探测一轮
+  alt-anisette config          打印候选清单/选择文件路径
+  alt-anisette log [n]         最近 n 行代理日志
+"""
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HOST = os.environ.get("ANISETTE_PROXY_HOST", "127.0.0.1")
+PORT = os.environ.get("ANISETTE_PROXY_PORT", "6970")
+BASE = "http://%s:%s" % (HOST, PORT)
+DATA_DIR = os.environ.get("ALTSERVER_DATA_DIR", "/app/data")
+CONF_DIR = os.path.join(DATA_DIR, "anisette")
+
+
+def api(path, payload=None, method=None):
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+        method = method or "POST"
+    req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method or "GET")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read().decode())
+
+
+def fmt_lat(v):
+    return "-" if v is None else ("%.2fs" % v)
+
+
+def mark(s):
+    if s.get("current"):
+        return "*"
+    if s.get("down"):
+        return "x"
+    if s.get("ok") is True:
+        return "+"
+    if s.get("ok") is False:
+        return "!"
+    return "?"
+
+
+def cmd_status():
+    try:
+        st = api("/_status")
+    except Exception as e:
+        print("无法连接 anisette-proxy (%s): %s" % (BASE, e))
+        sys.exit(1)
+    mode = st.get("mode")
+    cur = st.get("current")
+    if cur:
+        cur_line = "%s  (%s)" % (cur, st.get("current_url") or "-")
+    elif st.get("last_served"):
+        cur_line = "%s  (%s)  [探测中，本进程仍在服务]" % (st["last_served"], "(已服务请求)")
+    else:
+        cur_line = "-  (首轮探测进行中)"
+    print("代理端点      : %s" % BASE)
+    print("当前上游      : %s" % cur_line)
+    print("选择模式      : %s%s" % (mode, " -> " + st["manual_target"] if st.get("manual_target") else ""))
+    print("最近切换原因  : %s" % (st.get("switch_reason") or "-"))
+    print("探测间隔      : %ss" % st.get("probe_interval"))
+    print()
+    print("%-2s %-16s %-7s %-6s %-4s %-34s %s" % ("", "名称", "状态", "延迟", "失败", "地址", "备注/错误"))
+    print("-" * 118)
+    for s in sorted(st.get("servers", []), key=lambda x: x.get("priority", 100)):
+        state = "当前" if s.get("current") else ("停用" if s.get("down") else ("正常" if s.get("ok") else "未知"))
+        if s.get("ok") is False and not s.get("down"):
+            state = "异常"
+        note = s.get("note") or ""
+        if s.get("last_err"):
+            note = "错误: " + s["last_err"]
+        print("%-2s %-16s %-7s %-6s %-4s %-34s %s" % (
+            mark(s), s["name"], state, fmt_lat(s.get("latency")),
+            s.get("fails", 0), s["url"], note[:60]))
+    print("\n图例: * 当前  + 正常  ! 异常  x 已摘除  ? 未探测")
+
+
+def cmd_list():
+    st = api("/_status")
+    for s in sorted(st.get("servers", []), key=lambda x: x.get("priority", 100)):
+        print("%-16s %-34s %s" % (s["name"], s["url"], "(当前)" if s.get("current") else ""))
+
+
+def cmd_use(target):
+    if target.lower() == "auto":
+        r = api("/_select", {"target": "auto"})
+        print("已切回自动选择，当前上游: %s" % r.get("current"))
+        return
+    # 允许直接传 URL
+    try:
+        r = api("/_select", {"target": target})
+    except urllib.error.HTTPError as e:
+        print("设置失败: %s" % e.read().decode("utf-8", "ignore")[:200])
+        sys.exit(1)
+    print("已锁定上游: %s (%s)" % (r.get("current"), r.get("url")))
+
+
+def cmd_test(name=None):
+    st = api("/_probe")
+    servers = st.get("servers", [])
+    if name:
+        hit = [s for s in servers if s["name"] == name or s["url"].rstrip("/") == name.rstrip("/")]
+        if not hit:
+            print("未找到候选: %s（用 alt-anisette list 查看名称）" % name)
+            sys.exit(2)
+        for s in hit:
+            state = "正常" if s.get("ok") else ("已摘除" if s.get("down") else "异常")
+            print("%s  %s  %s  %s%s" % (
+                s["name"], state, fmt_lat(s.get("latency")), s["url"],
+                ("  错误: " + s["last_err"]) if s.get("last_err") else ""))
+        return
+    print("探测完成，当前上游: %s (%s)" % (st.get("current"), st.get("current_url")))
+    ok = [s["name"] for s in servers if s.get("ok")]
+    bad = [s["name"] for s in servers if s.get("ok") is False]
+    print("可用: %s" % (", ".join(ok) or "-"))
+    print("异常: %s" % (", ".join(bad) or "-"))
+
+
+def cmd_config():
+    print("候选清单: %s" % os.path.join(CONF_DIR, "servers.json"))
+    print("手动选择: %s" % os.path.join(CONF_DIR, "selection.json"))
+    print("运行状态: %s" % os.path.join(CONF_DIR, "state.json"))
+    print("\n可直接编辑 servers.json（priority 越小越优先，enabled=false 停用），")
+    print("保存后下次探测轮询即生效；也可置 prefer_local=true 让内置实例优先。")
+
+
+def cmd_log(n=40):
+    logdir = os.environ.get("ALTSERVER_LOG_DIR", "/app/log")
+    p = os.path.join(logdir, "anisette-proxy.log")
+    if os.path.exists(p):
+        subprocess.call(["tail", "-n", str(n), p])
+    else:
+        print("日志文件不存在: %s" % p)
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] == "status":
+        return cmd_status()
+    c = args[0]
+    if c == "list":
+        return cmd_list()
+    if c == "use":
+        if len(args) < 2:
+            print("用法: alt-anisette use <name|url|auto>")
+            sys.exit(2)
+        return cmd_use(args[1])
+    if c == "test":
+        return cmd_test(args[1] if len(args) > 1 else None)
+    if c == "config":
+        return cmd_config()
+    if c == "log":
+        return cmd_log(int(args[1]) if len(args) > 1 else 40)
+    print(__doc__)
+    sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

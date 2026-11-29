@@ -1,0 +1,132 @@
+#!/bin/bash
+# alt-refresh —— 批量续期（重新签名安装）已安装的 App
+#
+# 原理：AltStore/AltStore 类自签证书有效期 7 天，到期前用同一 Apple ID
+#       重新签名安装同一个 ipa，即可把有效期续满。
+#
+# 用法:
+#   alt-refresh                 读取 /app/data/refresh.json 跑一轮
+#   alt-refresh --loop          常驻，按 interval_hours 周期跑（由 entrypoint 后台拉起）
+#   alt-refresh --dry-run       只打印将要做什么
+#
+# 配置 /app/data/refresh.json：
+# {
+#   "enabled": true,
+#   "interval_hours": 24,
+#   "apple_id": "me@example.com",
+#   "password": "${APPLE_ID_PASSWORD}",
+#   "targets": [
+#     { "ipa": "/app/ipa/AltStore.ipa", "udid": "auto" }
+#   ]
+# }
+# 密码支持 ${ENV_NAME} 形式，从容器环境变量读取，避免明文落盘。
+set -uo pipefail
+
+DATA_DIR="${ALTSERVER_DATA_DIR:-/app/data}"
+LOG_DIR="${ALTSERVER_LOG_DIR:-/app/log}"
+CONF="$DATA_DIR/refresh.json"
+LOG="$LOG_DIR/refresh.log"
+SOCK="${USBMUXD_SOCKET_ADDRESS:-127.0.0.1:27015}"
+export USBMUXD_SOCKET_ADDRESS="$SOCK"
+
+say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
+
+[ -f "$CONF" ] || { say "未找到 $CONF，跳过（示例见 alt-refresh --help）"; exit 0; }
+
+py() { python3 - "$@" <<'PY'
+import json, os, re, sys
+conf_path = sys.argv[1]
+def expand(v):
+    if isinstance(v, str):
+        return re.sub(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}', lambda m: os.environ.get(m.group(1), ""), v)
+    if isinstance(v, list):
+        return [expand(x) for x in v]
+    if isinstance(v, dict):
+        return {k: expand(x) for k, x in v.items()}
+    return v
+try:
+    c = expand(json.load(open(conf_path)))
+except Exception as e:
+    print(json.dumps({"error": "配置文件解析失败: %s" % e})); raise SystemExit(0)
+print(json.dumps(c))
+PY
+}
+
+CONF_JSON="$(py "$CONF")"
+if echo "$CONF_JSON" | grep -q '"error"'; then
+    say "配置错误: $(echo "$CONF_JSON" | python3 -c 'import json,sys;print(json.load(sys.stdin)["error"])')"
+    exit 1
+fi
+
+getv() { echo "$CONF_JSON" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d.get('$1',''))"; }
+
+ENABLED="$(getv enabled)"
+INTERVAL="$(getv interval_hours)"
+APPLE_ID="$(getv apple_id)"
+PASSWORD="$(getv password)"
+[ -z "$INTERVAL" ] && INTERVAL=24
+
+run_once() {
+    if [ "$ENABLED" != "True" ] && [ "$ENABLED" != "true" ]; then
+        say "refresh.json 中 enabled 不为 true，跳过"
+        return 0
+    fi
+    if [ -z "$APPLE_ID" ] || [ -z "$PASSWORD" ]; then
+        say "缺少 apple_id 或 password，跳过"
+        return 1
+    fi
+
+    # 未指定 udid 时自动取第一台在线设备
+    mapfile -t ROWS < <(echo "$CONF_JSON" | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+for t in d.get('targets',[]):
+    print('%s\t%s' % (t.get('ipa',''), t.get('udid','auto')))
+")
+    [ "${#ROWS[@]}" -eq 0 ] && { say "targets 为空"; return 1; }
+
+    local fail=0
+    for row in "${ROWS[@]}"; do
+        IPA="${row%%$'\t'*}"; UDID="${row##*$'\t'}"
+        case "$IPA" in
+            /*) : ;;
+            *) IPA="$DATA_DIR/ipa/$IPA" ;;
+        esac
+        if [ ! -f "$IPA" ]; then
+            say "跳过：ipa 不存在 $IPA"
+            fail=$((fail+1)); continue
+        fi
+        if [ -z "$UDID" ] || [ "$UDID" = "auto" ]; then
+            UDID="$(idevice_id -l 2>/dev/null | head -n1 || true)"
+        fi
+        if [ -z "$UDID" ]; then
+            say "跳过：没有在线设备（需设备与服务器同 WiFi 且已完成配对）"
+            fail=$((fail+1)); continue
+        fi
+        say "续期 $(basename "$IPA") -> $UDID"
+        if /usr/local/bin/AltServer -u "$UDID" -a "$APPLE_ID" -p "$PASSWORD" "$IPA" >>"$LOG" 2>&1; then
+            say "  成功 $(basename "$IPA")"
+        else
+            say "  失败 $(basename "$IPA")（常见原因：Apple ID 二次验证、密码需用 App 专用密码）"
+            fail=$((fail+1))
+        fi
+    done
+    return $((fail > 0))
+}
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    sed -n '2,25p' "$0"; exit 0
+fi
+if [ "${1:-}" = "--dry-run" ]; then
+    echo "配置: $CONF"; echo "$CONF_JSON" | python3 -m json.tool; exit 0
+fi
+if [ "${1:-}" = "--loop" ]; then
+    say "续期循环启动：每 ${INTERVAL} 小时一轮（enabled=$(getv enabled)）"
+    while true; do
+        run_once || true
+        sleep $(( INTERVAL * 3600 ))
+    done
+fi
+
+run_once
+exit $?

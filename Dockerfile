@@ -85,7 +85,7 @@ ARG COMMIT=unknown
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
-    ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6969 \
+    ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6970 \
     USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015 \
     RUST_LOG=info
 
@@ -107,6 +107,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         unzip \
         util-linux \
+        python3 \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf /usr/lib/$(uname -m)-linux-gnu/libdns_sd.so.1 /usr/lib/$(uname -m)-linux-gnu/libdns_sd.so || true
 
@@ -137,25 +138,31 @@ RUN set -eux; \
     wget -q -O /usr/local/bin/netmuxd \
         "https://github.com/jkcoxson/netmuxd/releases/download/v${NETMUXD_VERSION}/${NETMUXD_BIN}"; \
     chmod +x /usr/local/bin/AltServer /usr/local/bin/netmuxd; \
-    mkdir -p /app/ipa /app/data /app/log /var/run/dbus /var/run/avahi-daemon /app/data/anisette
+    mkdir -p /app/ipa /app/data /app/log /var/run/dbus /var/run/avahi-daemon /app/data/anisette \
+        /var/lib/lockdown /etc/supervisor/conf.d
 
-COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY supervisord.conf /etc/supervisor/supervisord.conf
 COPY scripts/ /app/scripts/
-RUN chmod +x /app/scripts/*
+RUN chmod +x /app/scripts/* \
+    && ln -sf /app/scripts/alt-anisette /usr/local/bin/alt-anisette
 
 ENV PATH="/app/scripts:${PATH}"
 
-LABEL org.opencontainers.image.title="AltServer" \
+LABEL net.unraid.docker.managed="dockerman" \
+      net.unraid.docker.icon="/mnt/user/icons/AltServer.png" \
+      net.unraid.docker.webui="" \
+      net.unraid.docker.shell="" \
+      org.opencontainers.image.title="AltServer" \
       org.opencontainers.image.description="AltServer-Linux + netmuxd + Anisette v3 + Avahi，无线 iOS 侧载一体容器" \
       org.opencontainers.image.source="https://github.com/deltrivx/AltServer" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.licenses="MIT"
 
-VOLUME ["/app/ipa", "/app/data"]
+VOLUME ["/app/ipa", "/app/data", "/var/lib/lockdown"]
 
-# 6969 = Anisette v3，27015 = netmuxd (usbmux over TCP)
-EXPOSE 6969 27015
+# 6970 = Anisette 代理（AltServer 实际指向）；6969 = 内置 Anisette v3；27015 = netmuxd
+EXPOSE 6970 6969 27015
 
 ENTRYPOINT ["/app/scripts/entrypoint.sh"]
 CMD ["supervisord"]
