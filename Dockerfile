@@ -98,7 +98,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libavahi-compat-libdnssd1 \
         libssl3 \
         libcurl4 \
-        libplist-dev \
+        libplist3 \
         libusb-1.0-0 \
         libzip4 \
         tzdata \
