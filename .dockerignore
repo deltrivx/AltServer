@@ -1,0 +1,8 @@
+*.ipa
+data/
+log/
+.git
+.github
+README*.md
+unraid/
+docker-compose.yml

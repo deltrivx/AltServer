@@ -1,0 +1,20 @@
+services:
+  altserver:
+    image: ghcr.io/deltrivx/altserver:latest
+    container_name: AltServer
+    restart: unless-stopped
+    # mDNS 设备发现与无线侧载需要与 iOS 设备处于同一二层网络
+    network_mode: host
+    # 不使用 USB 直通，因此不需要 privileged，也不需要映射 /dev/bus/usb
+    privileged: false
+    environment:
+      - TZ=Asia/Shanghai
+      - ALTSERVER_ANISETTE_SERVER=http://127.0.0.1:6969
+      - USBMUXD_SOCKET_ADDRESS=127.0.0.1:27015
+      - RUST_LOG=info
+    volumes:
+      - ./ipa:/app/ipa
+      - ./data:/app/data
+      - ./log:/app/log
+    stdin_open: true
+    tty: true

@@ -1,0 +1,20 @@
+#!/bin/bash
+# 查看容器内服务日志
+# 用法: alt-logs [服务名] [行数]
+set -e
+SVC="${1:-altserver}"
+LINES="${2:-100}"
+
+case "$SVC" in
+    altserver|anisette|netmuxd|avahi|dbus|supervisor)
+        if [ -f "/app/log/${SVC}.log" ]; then
+            tail -n "$LINES" "/app/log/${SVC}.log"
+        else
+            supervisorctl -c /etc/supervisor/conf.d/supervisord.conf tail -n "$LINES" "$SVC"
+        fi
+        ;;
+    *)
+        echo "可用服务: altserver | anisette | netmuxd | avahi | dbus"
+        supervisorctl -c /etc/supervisor/conf.d/supervisord.conf status
+        ;;
+esac

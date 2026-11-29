@@ -1,0 +1,5 @@
+ipa/*.ipa
+data/
+log/
+*.log
+.DS_Store

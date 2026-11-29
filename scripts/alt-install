@@ -1,0 +1,37 @@
+#!/bin/bash
+# 安装 IPA 到已配对设备
+# 用法: alt-install <ipa文件> <AppleID> <密码> [UDID]
+set -e
+
+IPA="$1"; APPLE_ID="$2"; PASSWORD="$3"; UDID="$4"
+
+if [ -z "$IPA" ] || [ -z "$APPLE_ID" ] || [ -z "$PASSWORD" ]; then
+    echo "用法: alt-install <ipa文件> <AppleID> <密码> [UDID]"
+    echo "示例: alt-install /app/ipa/AltStore.ipa me@example.com 'password'"
+    exit 1
+fi
+
+if [ ! -f "$IPA" ]; then
+    if [ -f "/app/ipa/$IPA" ]; then
+        IPA="/app/ipa/$IPA"
+    else
+        echo "找不到 IPA 文件: $IPA"
+        exit 1
+    fi
+fi
+
+if [ -z "$UDID" ]; then
+    echo "未指定 UDID，读取已连接设备..."
+    UDID="$(USBMUXD_SOCKET_ADDRESS=${USBMUXD_SOCKET_ADDRESS:-127.0.0.1:27015} idevice_id -l 2>/dev/null | head -n1 || true)"
+fi
+
+if [ -z "$UDID" ]; then
+    echo "未发现设备。请确认:"
+    echo "  1. iOS 设备与本机在同一局域网"
+    echo "  2. 设备已完成无线配对（见 README 配对章节）"
+    echo "  3. netmuxd 正常: docker exec -it AltServer alt-logs netmuxd"
+    exit 1
+fi
+
+echo "目标设备: $UDID"
+exec /usr/local/bin/AltServer -u "$UDID" -a "$APPLE_ID" -p "$PASSWORD" "$IPA"

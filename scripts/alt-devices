@@ -1,0 +1,16 @@
+#!/bin/bash
+# 列出通过网络 usbmux 发现/已配对的设备
+set -e
+export USBMUXD_SOCKET_ADDRESS="${USBMUXD_SOCKET_ADDRESS:-127.0.0.1:27015}"
+
+echo "== idevice_id =="
+idevice_id -l 2>&1 || true
+
+echo
+echo "== ideviceinfo =="
+for udid in $(idevice_id -l 2>/dev/null); do
+    echo "--- $udid ---"
+    ideviceinfo -u "$udid" -k DeviceName 2>&1 || true
+    ideviceinfo -u "$udid" -k ProductVersion 2>&1 || true
+    ideviceinfo -u "$udid" -k ProductType 2>&1 || true
+done

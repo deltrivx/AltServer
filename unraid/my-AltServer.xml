@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>AltServer</Name>
+  <Repository>ghcr.io/deltrivx/altserver:latest</Repository>
+  <Registry>https://github.com/deltrivx/AltServer/pkgs/container/altserver</Registry>
+  <Network>host</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/deltrivx/AltServer/issues</Support>
+  <Project>https://github.com/deltrivx/AltServer</Project>
+  <Overview>AltServer 一体容器：AltServer-Linux + netmuxd + Anisette v3 + Avahi(mDNS)。用于 iOS 设备无线侧载 / 自签续签（AltStore、SideStore）。不使用 USB 直通、不需要特权模式：netmuxd 以 TCP(27015) 提供 usbmux 通道，AltServer 通过本机 Anisette v3(127.0.0.1:6969) 获取 AOSKit 数据，Avahi 负责 mDNS 设备发现。使用 host 网络以保证 mDNS 与设备直连。IPA 放入 ipa 目录后执行 alt-install 安装。</Overview>
+  <Category>Tools: Utilities</Category>
+  <WebUI/>
+  <Icon>/mnt/user/icons/AltServer.png</Icon>
+  <ExtraParams>--restart=always</ExtraParams>
+  <PostArgs/>
+  <Config Name="IPA 目录" Target="/app/ipa" Default="/mnt/user/appdata/altserver/ipa" Mode="rw" Description="待安装的 .ipa 文件目录" Type="Path">/mnt/user/appdata/altserver/ipa</Config>
+  <Config Name="数据目录" Target="/app/data" Default="/mnt/user/appdata/altserver/data" Mode="rw" Description="配对记录、Anisette 数据等持久化目录" Type="Path">/mnt/user/appdata/altserver/data</Config>
+  <Config Name="日志目录" Target="/app/log" Default="/mnt/user/appdata/altserver/log" Mode="rw" Description="各服务运行日志（altserver/anisette/netmuxd/avahi）" Type="Path">/mnt/user/appdata/altserver/log</Config>
+  <Config Name="时区" Target="TZ" Default="Asia/Shanghai" Mode="" Description="容器时区" Type="Variable">Asia/Shanghai</Config>
+  <Config Name="Anisette 地址" Target="ALTSERVER_ANISETTE_SERVER" Default="http://127.0.0.1:6969" Mode="" Description="Anisette v3 服务地址，默认使用容器内置实例" Type="Variable">http://127.0.0.1:6969</Config>
+  <Config Name="netmuxd 日志级别" Target="RUST_LOG" Default="info" Mode="" Description="netmuxd 日志级别（error/warn/info/debug/trace）" Type="Variable">info</Config>
+</Container>

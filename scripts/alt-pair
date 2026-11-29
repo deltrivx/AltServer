@@ -1,0 +1,25 @@
+#!/bin/bash
+# 无线配对辅助
+# iOS 17.4+ 首次配对：推荐在局域网内用 AltStore/AltServer 自动完成；
+# 若需手动导入 pairing 文件，把 jitterbugpair 生成的 .mobiledevicepairing
+# 放到 /app/data 后执行本脚本检查。
+set -e
+export USBMUXD_SOCKET_ADDRESS="${USBMUXD_SOCKET_ADDRESS:-127.0.0.1:27015}"
+
+echo "== 配对状态检查 =="
+FOUND=0
+for udid in $(idevice_id -l 2>/dev/null); do
+    FOUND=1
+    echo "--- $udid ---"
+    idevicepair -u "$udid" validate 2>&1 || true
+done
+
+if [ "$FOUND" = "0" ]; then
+    echo "当前未发现设备。"
+    echo
+    echo "配对步骤："
+    echo "  1) 确保 iOS 设备与本机处于同一二层网络（Unraid 使用 host 网络）"
+    echo "  2) 设备端信任本机后，AltServer 会通过 mDNS/RP 完成配对"
+    echo "  3) 如自动配对失败，可用 jitterbugpair 在外部生成 pairing 文件，"
+    echo "     放入 /app/data 挂载目录后重试"
+fi
