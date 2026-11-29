@@ -86,6 +86,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf /usr/lib/$(uname -m)-linux-gnu/libdns_sd.so.1 /usr/lib/$(uname -m)-linux-gnu/libdns_sd.so || true
 
+# Apple Root CA（SHA1 旧根）：Mozilla/Debian 信任库已移除，但 gsa.apple.com 等
+# Apple 服务链仍以它锚定，anisette v3 拉取 provisioning 需要它，否则返回 500
+COPY assets/certs/AppleRootCA.pem /usr/local/share/ca-certificates/apple-root-ca.crt
+RUN update-ca-certificates
+
 # 自编译库覆盖 Debian 发行版库
 COPY --from=libs /usr/local/lib /usr/local/lib
 COPY --from=libs /usr/local/bin /usr/local/bin
