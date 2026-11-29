@@ -201,6 +201,29 @@ if [ "${REFRESH_ENABLED:-false}" = "true" ]; then
     fi
 fi
 
+# ---------------------------------------------------------------- mDNS 广告守护
+# AltServer-Linux 不是守护进程，_altserver._tcp 广告改由独立脚本承担。
+# 需要宿主 D-Bus（host 网络下 avahi 在宿主跑）：auto 模式检测到宿主 5353 时也照样启用。
+if [ -S /var/run/dbus/system_bus_socket ] || [ "${AVAHI_MODE}" = "dedicated" ]; then
+    cat > /etc/supervisor/conf.d/advertise.conf <<EOF
+[program:advertise]
+command=/usr/bin/python3 /app/scripts/advertise.py
+autostart=true
+autorestart=unexpected
+exitcodes=0
+startsecs=2
+priority=48
+stdout_logfile=${LOG_DIR}/advertise.log
+stderr_logfile=${LOG_DIR}/advertise.log
+EOF
+    echo "[entrypoint] mDNS 广告守护：启用（_altserver._tcp / _apple-mobdev2._tcp -> 27015）"
+else
+    cat > /etc/supervisor/conf.d/advertise.conf <<'EOF'
+# 无 D-Bus 且非 dedicated 模式：不启用 mDNS 广告，iOS 端直接填 <本机IP>:27015
+EOF
+    echo "[entrypoint] mDNS 广告守护：跳过（无 D-Bus），iOS 端请直填 <本机IP>:27015"
+fi
+
 # 缺省值（用户未在模板中设置时）
 export RUST_LOG="${RUST_LOG:-info}"
 
