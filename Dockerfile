@@ -44,9 +44,33 @@ RUN set -eux; \
     done
 
 # ============================================================
-# Stage 2: Anisette v3 运行时（复用官方镜像产物，避免重复造轮子）
+# Stage 2: 源码构建 Anisette v3（带 provisioning 诊断日志）
 # ============================================================
-FROM dadoum/anisette-v3-server:latest AS anisette
+FROM debian:bookworm-slim AS anisette
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        ldc \
+        dub \
+        clang \
+        git \
+        curl \
+        libz-dev \
+        libssl-dev \
+        libplist-dev \
+        libplist-2.0-4 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY anisette-src/ /src/
+
+RUN set -eux; \
+    DC=ldc2 dub build -c static --build-mode allAtOnce -b release --compiler=ldc2; \
+    mkdir -p /opt; \
+    cp /src/anisette-v3-server /opt/anisette-v3-server; \
+    chmod +x /opt/anisette-v3-server
 
 # ============================================================
 # Stage 3: 运行时镜像
