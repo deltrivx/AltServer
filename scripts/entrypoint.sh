@@ -63,22 +63,58 @@ EOF
 fi
 
 # ---------------------------------------------------------------- mDNS 运行模式
-# dedicated : 容器内自跑 dbus+avahi（默认，隔离好；host 网络下与宿主 avahi 共享 5353）
-# host-dbus : 不启动容器内 dbus/avahi，AltServer 直接走宿主机 avahi（需挂载
-#             /var/run/dbus/system_bus_socket，mDNS 只有一份，发现最可靠）
-AVAHI_MODE="${AVAHI_MODE:-dedicated}"
+# auto      : 默认。宿主已有 mDNS（Unraid 自带 avahi）时不再起容器内 avahi，
+#             避免两套 mDNS 抢 5353 导致发现不稳定；此时依赖 netmuxd 自带广播，
+#             iOS 端也可直接填 <本机IP>:27015，不依赖 mDNS。
+# dedicated : 容器内自跑 dbus+avahi（仅当宿主没有 mDNS 时才有意义）
+# host-dbus : 不启动容器内 dbus/avahi，AltServer 走宿主机 avahi（需挂载 dbus socket）
+# off       : 完全不起 mDNS
+AVAHI_MODE="${AVAHI_MODE:-auto}"
 mkdir -p /etc/supervisor/conf.d
+
+mdns_5353_busy() {
+  # 5353 = 0x14E9。有进程在 UDP 5353 监听即视为已有 mDNS（host 网络下多为宿主 avahi）
+  if command -v ss >/dev/null 2>&1 && ss -lun 2>/dev/null | grep -q ':5353 '; then return 0; fi
+  local hexport=':14E9'
+  [ -r /proc/net/udp  ] && grep -qi "${hexport} " /proc/net/udp  2>/dev/null && return 0
+  [ -r /proc/net/udp6 ] && grep -qi "${hexport} " /proc/net/udp6 2>/dev/null && return 0
+  return 1
+}
+
+write_avahi_service() {
+  mkdir -p /etc/avahi/services
+  cat > /etc/avahi/services/altserver.service <<'EOF'
+<?xml version="1.0" standalone='no'?><!--*-nxml-*-->
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">AltServer on %h</name>
+  <service>
+    <type>_altserver._tcp</type>
+    <port>27015</port>
+  </service>
+  <service>
+    <type>_apple-mobdev2._tcp</type>
+    <port>27015</port>
+  </service>
+</service-group>
+EOF
+}
 
 case "$AVAHI_MODE" in
   host-dbus)
     cat > /etc/supervisor/conf.d/mdns.conf <<'EOF'
-# AVAHI_MODE=host-dbus
-# 容器内不启动 dbus/avahi，AltServer 通过宿主机 D-Bus 复用宿主 avahi 做 mDNS。
-# 要求: -v /var/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket
+# AVAHI_MODE=host-dbus：复用宿主 avahi
 EOF
-    echo "[entrypoint] mDNS 模式 = host-dbus（复用宿主机 avahi）"
+    echo "[entrypoint] mDNS 模式 = host-dbus（复用宿主机 avahi，$(hostname) 需已挂载 dbus socket）"
     ;;
-  dedicated|*)
+  off)
+    cat > /etc/supervisor/conf.d/mdns.conf <<'EOF'
+# AVAHI_MODE=off：不启用 mDNS
+EOF
+    echo "[entrypoint] mDNS 模式 = off（不启用 mDNS，仅 TCP 27015）"
+    ;;
+  dedicated)
+    write_avahi_service
     cat > /etc/supervisor/conf.d/mdns.conf <<EOF
 [program:dbus]
 command=/usr/bin/dbus-daemon --system --nofork --nopidfile
@@ -97,11 +133,37 @@ startsecs=2
 stdout_logfile=${LOG_DIR}/avahi.log
 stderr_logfile=${LOG_DIR}/avahi.log
 EOF
-    echo "[entrypoint] mDNS 模式 = dedicated（容器内 dbus + avahi）"
-    if grep -qi ':14E1 ' /proc/net/udp 2>/dev/null; then
-      echo "[entrypoint] 警告: 5353 已被占用（host 网络下多为宿主 avahi）。"
-      echo "[entrypoint]       若设备在 WiFi 下搜不到，请改用 AVAHI_MODE=host-dbus"
-      echo "[entrypoint]       并挂载 /var/run/dbus/system_bus_socket。"
+    echo "[entrypoint] mDNS 模式 = dedicated（容器内 dbus + avahi，已注册 _altserver._tcp/27015）"
+    ;;
+  auto|*)
+    if mdns_5353_busy; then
+      cat > /etc/supervisor/conf.d/mdns.conf <<'EOF'
+# AVAHI_MODE=auto：检测到宿主已有 mDNS，跳过容器内 avahi，避免抢 5353
+EOF
+      echo "[entrypoint] mDNS 模式 = auto → 检测到宿主已有 mDNS(5353)，跳过容器内 avahi"
+      echo "[entrypoint]   发现方式: netmuxd 自带广播 + iOS 端直填 $(hostname -i 2>/dev/null || echo '<本机IP>'):27015"
+      echo "[entrypoint]   如需强制容器内 avahi，设 AVAHI_MODE=dedicated"
+    else
+      write_avahi_service
+      cat > /etc/supervisor/conf.d/mdns.conf <<EOF
+[program:dbus]
+command=/usr/bin/dbus-daemon --system --nofork --nopidfile
+autostart=true
+autorestart=true
+priority=10
+stdout_logfile=${LOG_DIR}/dbus.log
+stderr_logfile=${LOG_DIR}/dbus.log
+
+[program:avahi]
+command=/usr/sbin/avahi-daemon --no-drop-root --no-chroot
+autostart=true
+autorestart=true
+priority=20
+startsecs=2
+stdout_logfile=${LOG_DIR}/avahi.log
+stderr_logfile=${LOG_DIR}/avahi.log
+EOF
+      echo "[entrypoint] mDNS 模式 = auto → 未发现其他 mDNS，启用容器内 dbus + avahi"
     fi
     ;;
 esac

@@ -91,13 +91,24 @@ docker compose up -d
 | Variable | Anisette 地址 | `ALTSERVER_ANISETTE_SERVER` | `http://127.0.0.1:6970` |
 | Variable | 探测间隔（秒） | `ANISETTE_PROBE_INTERVAL` | `120` |
 | Variable | 优先内置实例 | `ANISETTE_PREFER_LOCAL` | `false` |
-| Variable | mDNS 模式 | `AVAHI_MODE` | `dedicated` |
+| Variable | mDNS 模式 | `AVAHI_MODE` | `auto` |
 | Variable | mDNS 主机名 | `AVAHI_HOST_NAME` | `altserver` |
 | Variable | 自动续期 | `REFRESH_ENABLED` | `false` |
 | Variable | Apple ID / 密码 | `APPLE_ID` / `APPLE_ID_PASSWORD` | 空（仅服务器端续期需要） |
 | Variable | netmuxd 日志级别 | `RUST_LOG` | `info` |
 
 网络必须为 **host**（mDNS 与设备发现依赖）；容器**不需要**特权模式。
+
+### mDNS 模式（`AVAHI_MODE`）
+
+| 取值 | 行为 | 适用 |
+| --- | --- | --- |
+| `auto`（默认） | 启动时检测 UDP 5353：若宿主已有 mDNS（Unraid 自带 avahi）则**跳过**容器内 avahi，避免两套 mDNS 抢端口导致发现不稳定；否则自建 dbus+avahi 并注册 `_altserver._tcp/27015` | 绝大多数情况 |
+| `dedicated` | 强制容器内自跑 dbus+avahi，注册 `_altserver._tcp` 与 `_apple-mobdev2._tcp` | 宿主没有 avahi 时 |
+| `host-dbus` | 不启动容器内 dbus/avahi，复用宿主 avahi（需挂载 `/var/run/dbus/system_bus_socket`） | 想让 Unraid 统一管理 mDNS |
+| `off` | 不开 mDNS，仅保留 TCP 27015 | 只用 IP 直连、不想有任何广播 |
+
+> mDNS 不是必需项：SideStore 直接填 `<NAS IP>:27015` 即可，netmuxd 自身也会广播 usbmux 服务。
 
 ## 首次配对与安装
 

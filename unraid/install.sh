@@ -2,7 +2,7 @@
 # AltServer 容器创建脚本（Unraid）
 # 作用：以 dockerMan 托管方式创建容器，补齐 label + 落盘模板，避免 Unraid
 #       把容器显示为「第三方部署」（无模板、无图标、不可在 UI 编辑）。
-# 用法：bash install.sh [dedicated|host-dbus]
+# 用法：bash install.sh [auto|dedicated|host-dbus|off]   （默认 auto）
 set -e
 
 APP="altserver"
@@ -12,14 +12,14 @@ APPDIR="/mnt/user/appdata/${APP}"
 ICON_DIR="/mnt/user/icons"
 TPL_DIR="/boot/config/plugins/dockerMan/templates-user"
 TPL_NAME="my-AltServer.xml"
-AVAHI_MODE="${1:-dedicated}"
+AVAHI_MODE="${1:-auto}"
 REFRESH_ENABLED="${REFRESH_ENABLED:-false}"
 APPLE_ID="${APPLE_ID:-}"
 APPLE_ID_PASSWORD="${APPLE_ID_PASSWORD:-}"
 
 case "${AVAHI_MODE}" in
-    dedicated|host-dbus) ;;
-    *) echo "[err] AVAHI_MODE 只能是 dedicated 或 host-dbus"; exit 2 ;;
+    auto|dedicated|host-dbus|off) ;;
+    *) echo "[err] AVAHI_MODE 只能是 auto / dedicated / host-dbus / off"; exit 2 ;;
 esac
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

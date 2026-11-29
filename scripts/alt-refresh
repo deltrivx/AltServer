@@ -31,7 +31,18 @@ export USBMUXD_SOCKET_ADDRESS="$SOCK"
 
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
 
-[ -f "$CONF" ] || { say "未找到 $CONF，跳过（示例见 alt-refresh --help）"; exit 0; }
+# 帮助/用法必须最先处理，否则未配置 refresh.json 时会被下面的提前退出吞掉
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+fi
+
+if [ ! -f "$CONF" ]; then
+    say "未找到 $CONF，本轮不执行续期。"
+    say "  1) 复制示例：cp $CONF.example $CONF"
+    say "  2) 编辑 apple_id / password / targets（见 alt-refresh --help）"
+    say "  3) 单次执行：alt-refresh    常驻：alt-refresh --loop"
+    exit 0
+fi
 
 py() { python3 - "$@" <<'PY'
 import json, os, re, sys
