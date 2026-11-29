@@ -50,7 +50,7 @@ if docker inspect "${CONTAINER}" >/dev/null 2>&1; then
     docker rm -f "${CONTAINER}"
 fi
 
-# host-dbus 模式：把宿主 D-Bus socket 交给容器，AltServer 复用宿主 avahi
+# 宿主 D-Bus socket：只要宿主有 avahi，就挂给容器，用于 mDNS 注册（_altserver._tcp / _apple-mobdev2._tcp）
 DBUS_MOUNT=()
 if [ "${AVAHI_MODE}" = "host-dbus" ]; then
     if [ ! -S /var/run/dbus/system_bus_socket ]; then
@@ -58,7 +58,15 @@ if [ "${AVAHI_MODE}" = "host-dbus" ]; then
         echo "      请确认 Unraid 的 avahi/dbus 正在运行，或改用 dedicated 模式"
         exit 2
     fi
-    DBUS_MOUNT=(-v /var/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro)
+fi
+# auto / host-dbus：宿主已有 avahi 时不重复起容器内 avahi，但复用宿主 socket 做广告
+if [ "${AVAHI_MODE}" = "auto" ] || [ "${AVAHI_MODE}" = "host-dbus" ]; then
+    if [ -S /var/run/dbus/system_bus_socket ]; then
+        DBUS_MOUNT=(-v /var/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro)
+        echo "[info] 复用宿主 avahi：挂载 /var/run/dbus/system_bus_socket（仅注册 mDNS，不抢 5353）"
+    else
+        echo "[warn] 宿主无 D-Bus socket，跳过 mDNS 广告；iOS 端直接填 <本机IP>:27015 即可"
+    fi
 fi
 
 docker run -d \
