@@ -158,3 +158,15 @@ docker exec -it AltServer alt-logs altserver
 ## 许可
 
 MIT
+
+## 故障排查：Anisette 返回 500
+
+镜像已内置 Apple Root CA（SHA1 旧根）。Mozilla/Debian 信任库已移除该根，而 `gsa.apple.com` 的证书链仍以它锚定，缺失会导致 anisette provisioning 失败（`GET /` 返回 500、AltServer 签名报错）。
+
+自检：
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:6969/
+```
+
+返回 200 为正常；返回 500 请确认未把宿主的 `ca-certificates.crt` 覆盖挂载进容器。
